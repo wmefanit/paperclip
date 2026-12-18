@@ -296,4 +296,92 @@ console.log(JSON.stringify({ type: "agent_end", messages: [] }));
       await fs.rm(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps --append-system-prompt byte-identical across runs with per-run instruction paths and wraps path directive in tags", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "paperclip-pi-stable-sysprompt-"));
+    const workspace = path.join(root, "workspace");
+    const commandPath = path.join(root, "pi");
+    const capturePath = path.join(root, "captures.jsonl");
+    const run1Dir = path.join(root, "file-sync", "runs", "run-uuid-1", "live");
+    const run2Dir = path.join(root, "file-sync", "runs", "run-uuid-2", "live");
+    const run1File = path.join(run1Dir, "AGENTS.md");
+    const run2File = path.join(run2Dir, "AGENTS.md");
+    await fs.mkdir(workspace, { recursive: true });
+    await fs.mkdir(run1Dir, { recursive: true });
+    await fs.mkdir(run2Dir, { recursive: true });
+    await fs.writeFile(run1File, "# Stable Instructions\nFollow rules.", "utf8");
+    await fs.writeFile(run2File, "# Stable Instructions\nFollow rules.", "utf8");
+    await fs.writeFile(commandPath, `#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.argv.includes("--list-models")) {
+  console.log("provider  model");
+  console.log("google    gemini-3-flash-preview");
+  process.exit(0);
+}
+fs.appendFileSync(${JSON.stringify(capturePath)}, JSON.stringify({ argv: process.argv.slice(2) }) + "\\n");
+console.log(JSON.stringify({ type: "agent_start" }));
+console.log(JSON.stringify({ type: "turn_end", message: { role: "assistant", content: [{ type: "text", text: "ok" }] }, toolResults: [] }));
+console.log(JSON.stringify({ type: "agent_end", messages: [] }));
+`, "utf8");
+    await fs.chmod(commandPath, 0o755);
+
+    const previousHome = process.env.HOME;
+    process.env.HOME = root;
+    try {
+      const first = await execute({
+        runId: "run-uuid-1",
+        agent: { id: "agent-stable", companyId: "company-1", name: "Pi Agent", adapterType: "pi_local", adapterConfig: {} },
+        runtime: { sessionId: null, sessionParams: null, sessionDisplayId: null, taskKey: null },
+        config: {
+          command: commandPath,
+          cwd: workspace,
+          model: "google/gemini-3-flash-preview",
+          instructionsFilePath: run1File,
+        },
+        context: { conversationMode: true },
+        onLog: async () => {},
+      });
+      await execute({
+        runId: "run-uuid-2",
+        agent: { id: "agent-stable", companyId: "company-1", name: "Pi Agent", adapterType: "pi_local", adapterConfig: {} },
+        runtime: {
+          sessionId: first.sessionId ?? null,
+          sessionParams: first.sessionParams ?? null,
+          sessionDisplayId: first.sessionDisplayId ?? null,
+          taskKey: null,
+        },
+        config: {
+          command: commandPath,
+          cwd: workspace,
+          model: "google/gemini-3-flash-preview",
+          instructionsFilePath: run2File,
+        },
+        context: { conversationMode: true },
+        onLog: async () => {},
+      });
+
+      const captures = (await fs.readFile(capturePath, "utf8")).trim().split("\n").map(
+        (line) => JSON.parse(line) as { argv: string[] },
+      );
+      expect(captures).toHaveLength(2);
+      const sys1 = captures[0]!.argv[captures[0]!.argv.indexOf("--append-system-prompt") + 1] ?? "";
+      const sys2 = captures[1]!.argv[captures[1]!.argv.indexOf("--append-system-prompt") + 1] ?? "";
+      const user1 = captures[0]!.argv.at(-1) ?? "";
+      const user2 = captures[1]!.argv.at(-1) ?? "";
+
+      expect(sys1).toBe(sys2);
+      expect(sys1).toContain("# Stable Instructions");
+      expect(sys1).toContain("<paperclip-instruction-context>");
+      expect(sys1).not.toContain("run-uuid-1");
+      expect(sys1).not.toContain("run-uuid-2");
+      expect(user1).toContain(`<paperclip-instruction-context>\nAgent instructions for this run were loaded from ${run1File}.`);
+      expect(user1).toContain("</paperclip-instruction-context>");
+      expect(user2).toContain(`<paperclip-instruction-context>\nAgent instructions for this run were loaded from ${run2File}.`);
+      expect(user2).toContain("</paperclip-instruction-context>");
+    } finally {
+      if (previousHome === undefined) delete process.env.HOME;
+      else process.env.HOME = previousHome;
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
 });

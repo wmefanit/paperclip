@@ -103,8 +103,11 @@ console.log("Fixture completed\\nsession_id: ${SESSION_ID}");
     expect(resumed.args.slice(resumed.args.indexOf("--resume"))).toEqual(["--resume", SESSION_ID]);
     for (const invocation of [initial, resumed]) {
       expect(invocation.systemPrompt).toContain(INSTRUCTIONS);
-      expect(invocation.systemPrompt).toContain(`Resolve any relative file references from ${dir}/`);
+      expect(invocation.systemPrompt).not.toContain(instructionsFilePath);
+      expect(invocation.systemPrompt).toContain("<paperclip-instruction-context>");
       expect(query(invocation)).not.toContain(INSTRUCTIONS);
+      expect(query(invocation)).toContain(`<paperclip-instruction-context>\nAgent instructions for this run were loaded from ${instructionsFilePath}. Resolve any relative file references from ${dir}/.`);
+      expect(query(invocation)).toContain("</paperclip-instruction-context>");
       expect(query(invocation)).not.toContain("Safe multiline update pattern:");
       expect(query(invocation)).toContain("Fresh human direction.");
       expect(query(invocation)).toContain(invocation.runId);

@@ -28,6 +28,8 @@ import type {
 } from "@paperclipai/adapter-utils";
 
 import {
+  STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE,
+  buildAgentInstructionsLocationContext,
   runChildProcess,
   buildPaperclipEnv,
   buildRuntimeToolsEnv,
@@ -429,12 +431,17 @@ export async function execute(
   // when present, reapply that bundle through Hermes's native system overlay.
   const instructionsFilePath = cfgString(config.instructionsFilePath);
   let agentInstructions = "";
+  let instructionsPathDirective = "";
   if (instructionsFilePath) {
     try {
-      agentInstructions = await fs.readFile(instructionsFilePath, "utf-8");
-      const loadedInstructionsLength = agentInstructions.length;
-      const instructionsFileDir = path.dirname(instructionsFilePath);
-      agentInstructions += `\nThe above agent instructions were loaded from ${instructionsFilePath}. Resolve any relative file references from ${instructionsFileDir}/.`;
+      const rawInstructions = await fs.readFile(instructionsFilePath, "utf-8");
+      const loadedInstructionsLength = rawInstructions.length;
+      const instructionsFileDir = `${path.dirname(instructionsFilePath)}/`;
+      instructionsPathDirective = buildAgentInstructionsLocationContext(
+        instructionsFilePath,
+        instructionsFileDir,
+      );
+      agentInstructions = `${rawInstructions}\n\n${STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE}`;
       await ctx.onLog(
         "stdout",
         `[hermes] Loaded agent instructions from ${instructionsFilePath} (${loadedInstructionsLength} chars)\n`,
@@ -462,7 +469,10 @@ export async function execute(
   }
 
   const sessionId = persistSession ? prevSessionId : undefined;
-  const prompt = buildPrompt(ctx, promptConfig, { resumedSession: Boolean(sessionId) });
+  const prompt = joinPromptSections([
+    instructionsPathDirective,
+    buildPrompt(ctx, promptConfig, { resumedSession: Boolean(sessionId) }),
+  ]);
 
   // ── Build command args ─────────────────────────────────────────────────
   // Use -Q (quiet) to get clean output: just response + session_id line

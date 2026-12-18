@@ -30,6 +30,8 @@ import {
   startAdapterExecutionTargetPaperclipBridge,
 } from "@paperclipai/adapter-utils/execution-target";
 import {
+  STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE,
+  buildAgentInstructionsLocationContext,
   asString,
   asNumber,
   asStringArray,
@@ -617,14 +619,18 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
       const instructionsFileDir = instructionsFilePath ? `${path.dirname(instructionsFilePath)}/` : "";
 
       let systemPromptExtension = "";
+      let instructionsPathDirective = "";
       let instructionsReadFailed = false;
       if (resolvedInstructionsFilePath) {
         try {
           const instructionsContents = await fs.readFile(resolvedInstructionsFilePath, "utf8");
+          instructionsPathDirective = buildAgentInstructionsLocationContext(
+            resolvedInstructionsFilePath,
+            instructionsFileDir,
+          );
           systemPromptExtension =
             `${instructionsContents}\n\n` +
-            `The above agent instructions were loaded from ${resolvedInstructionsFilePath}. ` +
-            `Resolve any relative file references from ${instructionsFileDir}.\n\n` +
+            `${STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE}\n\n` +
             (context.conversationMode === true
               ? DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE
               : DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE);
@@ -670,7 +676,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
         }
         notes.push(`Loaded agent instructions from ${resolvedInstructionsFilePath}`);
         notes.push(
-          `Appended instructions + path directive to system prompt (relative references from ${instructionsFileDir}).`,
+          `Appended instructions to system prompt (current path directive in run prompt; relative references from ${instructionsFileDir}).`,
         );
         return notes;
       })();
@@ -727,6 +733,7 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
           attemptRenderedHeartbeatPrompt,
         ]);
         const userPrompt = joinPromptSections([
+          instructionsPathDirective,
           selectInitialCommunicationGuidance(context, { resumedSession: attemptResumedSession }),
           attemptBaseUserPrompt,
         ]);

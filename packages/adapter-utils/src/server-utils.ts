@@ -229,6 +229,27 @@ export const DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE = [
 export const DEFAULT_PAPERCLIP_CONVERSATION_PROMPT_TEMPLATE =
   DEFAULT_PAPERCLIP_AGENT_PROMPT_TEMPLATE;
 
+export const STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE =
+  "Use the agent instruction file location supplied in the <paperclip-instruction-context> block of the current run prompt to resolve relative file references.";
+
+export function buildAgentInstructionsLocationContext(
+  instructionsFilePath: string,
+  instructionsFileDir: string,
+): string {
+  const normalizedDir = instructionsFileDir.endsWith("/")
+    ? instructionsFileDir
+    : `${instructionsFileDir}/`;
+  return [
+    "<paperclip-instruction-context>",
+    `Agent instructions for this run were loaded from ${instructionsFilePath}. ` +
+      `Resolve any relative file references from ${normalizedDir}. ` +
+      `This base directory is authoritative for sibling instruction files such as ` +
+      `./HEARTBEAT.md, ./SOUL.md, and ./TOOLS.md; do not resolve those from the parent agent directory. ` +
+      `This location replaces any instruction file location from earlier turns.`,
+    "</paperclip-instruction-context>",
+  ].join("\n");
+}
+
 export const WATCHDOG_DEFAULT_MANDATE = [
   "You are running as a task watchdog, not as the original deliverable worker.",
   "Your mission is to keep the watched issue tree moving by verifying stopped work, not by trusting agent claims.",

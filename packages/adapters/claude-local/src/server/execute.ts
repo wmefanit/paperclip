@@ -32,6 +32,8 @@ import {
   startAdapterExecutionTargetPaperclipBridge,
 } from "@paperclipai/adapter-utils/execution-target";
 import {
+  STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE,
+  buildAgentInstructionsLocationContext,
   asString,
   asNumber,
   asBoolean,
@@ -520,14 +522,11 @@ export async function execute(ctx: AdapterExecutionContext): Promise<AdapterExec
   if (instructionsFilePath) {
     try {
       const instructionsContent = await fs.readFile(instructionsFilePath, "utf-8");
-      instructionsPathDirective =
-        `Agent instructions for this run were loaded from ${instructionsFilePath}. ` +
-        `Resolve any relative file references from ${instructionsFileDir}. ` +
-        `This base directory is authoritative for sibling instruction files such as ` +
-        `./HEARTBEAT.md, ./SOUL.md, and ./TOOLS.md; do not resolve those from the parent agent directory. ` +
-        `This location replaces any instruction file location from earlier turns.`;
-      combinedInstructionsContents = instructionsContent +
-        "\nUse the agent instruction file location supplied in the current run prompt to resolve relative file references.";
+      instructionsPathDirective = buildAgentInstructionsLocationContext(
+        instructionsFilePath,
+        instructionsFileDir,
+      );
+      combinedInstructionsContents = `${instructionsContent}\n${STATIC_AGENT_INSTRUCTIONS_LOCATION_NOTE}`;
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       await onLog(

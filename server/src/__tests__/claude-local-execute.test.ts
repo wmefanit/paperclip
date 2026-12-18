@@ -1402,8 +1402,10 @@ describe("claude execute", () => {
       expect(capture1.instructionsFilePath?.startsWith(expectedRoot)).toBe(true);
       expect(capture1.instructionsContents).toContain("You are managed instructions.");
       expect(capture1.instructionsContents).not.toContain(instructionsPath);
-      expect(capture1.prompt).toContain(`Agent instructions for this run were loaded from ${instructionsPath}.`);
-      expect(capture2.prompt).toContain(`Agent instructions for this run were loaded from ${instructionsPath}.`);
+      expect(capture1.prompt).toContain(`<paperclip-instruction-context>\nAgent instructions for this run were loaded from ${instructionsPath}.`);
+      expect(capture1.prompt).toContain("</paperclip-instruction-context>");
+      expect(capture2.prompt).toContain(`<paperclip-instruction-context>\nAgent instructions for this run were loaded from ${instructionsPath}.`);
+      expect(capture2.prompt).toContain("</paperclip-instruction-context>");
       expect(capture1.skillEntries).toContain("paperclip");
       expect(capture2.argv).toContain("--resume");
       expect(getFreshSessionHandoff).not.toHaveBeenCalled();
