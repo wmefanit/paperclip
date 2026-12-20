@@ -1,3 +1,4 @@
+import "./lib/crypto-polyfill";
 import { VoiceCallProvider } from "./components/voice/VoiceCallProvider";
 import { useAccountIdentity } from "./api/companies-query";
 import * as React from "react";
